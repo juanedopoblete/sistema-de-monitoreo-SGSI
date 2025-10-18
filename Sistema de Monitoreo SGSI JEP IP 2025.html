@@ -1,0 +1,1593 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SISTEMA DE MONITOREO CONTROLES ISO 27001</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+
+  <style>
+    /* =======================
+       2.1 Variables globales (paleta GENCHILE)
+       ======================= */
+    :root{
+      --gen-blue-dark: #063a66;   /* encabezados / nav */
+      --gen-blue: #0b63b3;        /* gradiente */
+      --gen-blue-light: #0d8bf2;  /* gradiente claro */
+      --accent-green: #198754;    /* positivo / completado */
+      --accent-red: #dc3545;      /* faltantes / atrasadas (torta roja) */
+      --accent-yellow: #ffc107;   /* en curso badge */
+      --muted: #e9ecef;
+      --card-radius: 12px;
+      --shadow-strong: 0 8px 28px rgba(12,18,41,0.06);
+      --font-base: Inter, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial;
+      --max-width: 1200px;
+      --canvas-height: 220px; /* Altura objetivo de los gráficos */
+      --table-font: 0.8rem;
+      --table-row-padding: 4px 6px;
+    }
+
+    /* =======================
+       2.2 Reset y body
+       ======================= */
+    html,body{height:100%;margin:0;padding:0}
+    body{
+      background:#f4f6f8;
+      font-family: var(--font-base);
+      color:#0b2438;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      -webkit-touch-callout:none;
+    }
+
+    /* =======================
+       2.3 Header y navegación
+       ======================= */
+    header{
+      background: linear-gradient(90deg,var(--gen-blue),var(--gen-blue-light));
+      color:#fff;
+      padding:35px 0;
+      text-align:center;
+      box-shadow: 0 2px 8px rgba(6,58,102,0.08);
+      position: relative;
+    }
+    header h1{ margin:0; font-weight:700; }
+    header .sub{ font-size:0.95rem; opacity:0.92; }
+
+    /* Estilo para el indicador de rol (top right) */
+    .role-status-display {
+      position: absolute;
+      top: 10px;
+      right: 16px;
+      color: #fff;
+      font-size: 0.8rem; 
+      font-weight: 400;
+      opacity: 0.8;
+      display: none; 
+    }
+
+    nav{
+      background: var(--gen-blue-dark);
+      display:flex;
+      justify-content:center;
+      gap:12px;
+      padding:10px;
+      position:sticky;
+      top:0;
+      z-index:50;
+    }
+    nav a{
+      color:#fff;
+      padding:8px 14px;
+      border-radius:10px;
+      text-decoration:none;
+      font-weight:400;
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      cursor:pointer;
+      transition: opacity 0.3s;
+    }
+    nav a:hover{ background: rgba(255,255,255,0.06); transform:translateY(-1px); }
+    nav a.disabled-link { opacity: 0.5; pointer-events: none; }
+
+    main{ max-width: var(--max-width); margin:22px auto; padding:0 16px; }
+
+    section.card{
+      background:#fff;
+      padding:18px;
+      border-radius: var(--card-radius);
+      box-shadow: var(--shadow-strong);
+      margin-bottom:20px;
+    }
+
+    /* =======================
+       2.4 Tablas y Gráficos
+       ======================= */
+    .table th,
+    .table-hover thead th {
+      background-color: var(--gen-blue-dark) !important;
+      color: #fff !important;
+      text-align: center !important;
+      font-weight: 400; /* CAMBIO AQUÍ: Eliminada negrita (de 600 a 400) */
+      font-size: 0.85rem;
+      padding: 8px 10px;
+    }
+    
+    /* Regla para quitar negrita a los encabezados del Reporte Histórico */
+    .table-reporte-historico th {
+        font-weight: 400 !important;
+    }
+    /* Regla para quitar negrita a los badges (Acción y Resultado) del Reporte Histórico */
+    .table-reporte-historico .badge {
+        font-weight: 400 !important;
+    }
+
+    table td, .table td {
+      text-align: center;
+      vertical-align: middle;
+      font-size: var(--table-font);
+      padding: var(--table-row-padding);
+    }
+    /* Columna "Control/Documento" alineada a la izquierda */
+    .td-control { text-align: left !important; padding-left: 14px !important; font-size: var(--table-font); }
+
+    .table-striped tbody tr:nth-of-type(odd){ background: #ffffff; }
+    .table-striped tbody tr:nth-of-type(even){ background: #f8f9fa; }
+
+    .table-hover tbody tr:hover{ background: #e7f0fb; }
+
+    /* Estilos específicos para el selector de rol en Home */
+    #roleSelector { font-size: 1.1rem; text-align: center; }
+    
+    /* FIX: Aplicar altura fija al canvas para evitar que crezca en pantallas grandes */
+    .dash-card canvas{
+      height: var(--canvas-height) !important;
+    }
+
+    /* MODIFICACIÓN: Reducir el tamaño del título de los gráficos principales (H4) */
+    .dash-card h4 {
+        font-size: 1.15rem; /* Tamaño de letra reducido */
+        margin-bottom: 12px;
+    }
+    /* CORRECCIÓN: Reducir el tamaño del título del responsable en los gráficos individuales */
+    .dash-card.individual h4 {
+        font-size: 1.1rem; /* Tamaño de letra reducido */
+        margin-bottom: 8px;
+    }
+
+
+    /* =======================
+       2.7 Badges de estado (colores consistentes)
+       ======================= */
+    .estado {
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding:6px 10px;
+      border-radius:999px;
+      font-weight:400; /* CAMBIO AQUÍ: Eliminada negrita (de 700 a 400) */
+      font-size:0.85rem;
+    }
+    .estado.Completada{ background: #d1e7dd; color:#0f5132; }
+    .estado.En_Curso{ background: #fff3cd; color:#664d03; }
+    .estado.Atrasada{ background: #f8d7da; color:#842029; }
+    .estado.Sin_Evidencia{ background: var(--muted); color:#495057; }
+    .estado.Sin_Asignar { background: #adb5bd; color:#212529; }
+
+    /* Estilos para el log de auditoría */
+    .badge.text-success { color: #fff; background: var(--accent-green); }
+    .badge.text-danger { color: #fff; background: var(--accent-red); }
+
+    /* =======================
+       2.8 Responsive
+       ======================= */
+    @media (max-width:980px){
+      /* En pantallas pequeñas, reducimos un poco la altura de los gráficos */
+      .dash-card canvas{ height:200px !important; }
+      .dash-card.individual canvas { height: 160px !important; }
+    }
+
+    footer{ text-align:center; padding:10px 0; background:var(--gen-blue-dark); color:#fff; margin-top:20px; }
+  </style>
+  </head>
+<body>
+  <header>
+    <div id="currentRoleDisplay" class="role-status-display"></div> <h1>SISTEMA DE MONITOREO CONTROLES ISO 27001</h1>
+    <div class="sub">Sistema de Gestión de Seguridad de la Información — <strong> (SGSI)</strong></div>
+  </header>
+
+  <nav>
+    <a href="#" data-page="home"><i class="fa-solid fa-house"></i> Home</a>
+    <a href="#" data-page="dashboard"><i class="fa-solid fa-chart-pie"></i> Dashboard Ejecutivo</a>
+    <a href="#" data-page="monitoreo"><i class="fa-solid fa-file-lines"></i> Monitoreo y Evidencias</a>
+    <a href="#" data-page="alertas"><i class="fa-solid fa-bell"></i> Alertas Proactivas</a>
+    <a href="#" data-page="reportehistorico"><i class="fa-solid fa-clock-rotate-left"></i> Reporte Histórico de Avance</a>
+  </nav>
+
+  <main id="contenido">
+    </main>
+
+  <footer>© 2025 SGSI GENCHILE</footer>
+
+  <script>
+  /* =========================
+     4.1 Variables globales y Datos base
+     ========================= */
+  let currentUserRole = null; // Rol seleccionado por el usuario
+  const ADMINISTRADOR_ROLE = 'Administrador del SGSI'; // Rol con privilegios
+  const GERENTE_TI_ROLE = 'Gerente de TI'; // Rol con privilegios
+  
+  // Lista completa de controles ISO 27001
+  const controlesISO = [
+    // A.5 Controles Organizacionales (37)
+    { codigo:'A.5.1', nombre:'Políticas para la seguridad de la información', corto:'Políticas SI' },
+    { codigo:'A.5.2', nombre:'Roles y responsabilidades de seguridad de la información', corto:'Roles y Resp. SI' },
+    { codigo:'A.5.3', nombre:'Segregación de funciones', corto:'Segregación Funciones' },
+    { codigo:'A.5.4', nombre:'Responsabilidades de la dirección', corto:'Resp. Dirección' },
+    { codigo:'A.5.5', nombre:'Contacto con autoridades', corto:'Contacto Autoridades' },
+    { codigo:'A.5.6', nombre:'Contacto con grupos de interés especiales', corto:'Contacto Grupos Interés' },
+    { codigo:'A.5.7', nombre:'Inteligencia de amenazas', corto:'Inteligencia Amenazas' },
+    { codigo:'A.5.8', nombre:'Seguridad en la gestión de proyectos', corto:'Seguridad Proyectos' },
+    { codigo:'A.5.9', nombre:'Inventario de activos', corto:'Inventario Activos' },
+    { codigo:'A.5.10', nombre:'Uso aceptable de activos', corto:'Uso Aceptable Activos' },
+    { codigo:'A.5.11', nombre:'Devolución de activos', corto:'Devolución Activos' },
+    { codigo:'A.5.12', nombre:'Clasificación de información', corto:'Clasificación Info' },
+    { codigo:'A.5.13', nombre:'Etiquetado de información', corto:'Etiquetado Info' },
+    { codigo:'A.5.14', nombre:'Transferencia de información', corto:'Transferencia Info' },
+    { codigo:'A.5.15', nombre:'Control de acceso', corto:'Control Acceso' },
+    { codigo:'A.5.16', nombre:'Gestión de identidad', corto:'Gestión Identidad' },
+    { codigo:'A.5.17', nombre:'Información de autenticación', corto:'Info Autenticación' },
+    { codigo:'A.5.18', nombre:'Derechos de acceso', corto:'Derechos Acceso' },
+    { codigo:'A.5.19', nombre:'Seguridad en relación con proveedores', corto:'Seg. Proveedores' },
+    { codigo:'A.5.20', nombre:'Gestión de seguridad en la cadena de suministro de proveedores', corto:'Gestión Cadena Suministro' },
+    { codigo:'A.5.21', nombre:'Seguridad en la cadena de suministro de TIC', corto:'Seguridad Cadena Suministro TIC' },
+    { codigo:'A.5.22', nombre:'Monitorización y gestión de cambios de servicios del proveedor', corto:'Monitoreo Cambios Proveedores' },
+    { codigo:'A.5.23', nombre:'Seguridad en servicios cloud', corto:'Seguridad Cloud' },
+    { codigo:'A.5.24', nombre:'Planificación y preparación de incidentes de seguridad de la información', corto:'Prep. Incidentes SI' },
+    { codigo:'A.5.25', nombre:'Gestión de incidentes de seguridad de la información', corto:'Gestión Incidentes SI' },
+    { codigo:'A.5.26', nombre:'Aprendizaje de incidentes de seguridad de la información', corto:'Aprendizaje Incidentes' },
+    { codigo:'A.5.27', nombre:'Disponibilidad de instalaciones de procesamiento de la información', corto:'Disp. Instalaciones' },
+    { codigo:'A.5.28', nombre:'Seguridad durante interrupciones', corto:'Seguridad Interrupciones' },
+    { codigo:'A.5.29', nombre:'Requisitos legales, estatutarios, regulatorios y contractuales', corto:'Req. Legales/Contractuales' },
+    { codigo:'A.5.30', nombre:'Revisión independiente de la seguridad de la información', corto:'Revisión Independiente' },
+    { codigo:'A.5.31', nombre:'Principios de política documentados', corto:'Principios de Política' },
+    { codigo:'A.5.32', nombre:'Procedimientos documentados', corto:'Procedimientos Doc.' },
+    { codigo:'A.5.33', nombre:'Actividades de monitorización', corto:'Actividades Monitoreo' },
+    { codigo:'A.5.34', nombre:'Gestión de cambios', corto:'Gestión de Cambios' },
+    { codigo:'A.5.35', nombre:'Seguridad de entornos de desarrollo, prueba y producción', corto:'Seg. Entornos Dev/Test/Prod' },
+    { codigo:'A.5.36', nombre:'Conformidad con políticas y estándares', corto:'Conformidad Políticas/Estándares' },
+    { codigo:'A.5.37', nombre:'Documentación de resultados de monitorización', corto:'Doc. Resultados Monitoreo' },
+
+    // A.6 Controles Personas (8)
+    { codigo:'A.6.1', nombre:'Selección de personal', corto:'Selección Personal' },
+    { codigo:'A.6.2', nombre:'Términos y condiciones de empleo', corto:'Términos Empleo SI' },
+    { codigo:'A.6.3', nombre:'Concientización, educación y capacitación en seguridad de la información', corto:'Capacitación SI' },
+    { codigo:'A.6.4', nombre:'Proceso disciplinario', corto:'Proceso Disciplinario' },
+    { codigo:'A.6.5', nombre:'Responsabilidades después de la terminación o cambio de empleo', corto:'Resp. Post-Empleo/Cambio' },
+    { codigo:'A.6.6', nombre:'Acuerdos de confidencialidad o no divulgación', corto:'NDA/Confidencialidad' },
+    { codigo:'A.6.7', nombre:'Trabajo remoto', corto:'Trabajo Remoto' },
+    { codigo:'A.6.8', nombre:'Reporte de eventos de seguridad de la información', corto:'Reporte Eventos SI' },
+
+    // A.7 Controles Físicos (14)
+    { codigo:'A.7.1', nombre:'Perímetros de seguridad física', corto:'Perímetros Físicos' },
+    { codigo:'A.7.2', nombre:'Acceso físico', corto:'Acceso Físico' },
+    { codigo:'A.7.3', nombre:'Seguridad de oficinas, salas e instalaciones', corto:'Seguridad Oficinas/Salas' },
+    { codigo:'A.7.4', nombre:'Monitorización de seguridad física', corto:'Monitoreo Físico' },
+    { codigo:'A.7.5', nombre:'Protección contra amenazas físicas y ambientales', corto:'Protección Físico/Ambiental' },
+    { codigo:'A.7.6', nombre:'Trabajo en áreas seguras', corto:'Trabajo Áreas Seguras' },
+    { codigo:'A.7.7', nombre:'Mesa y pantalla limpias', corto:'Mesa/Pantalla Limpia' },
+    { codigo:'A.7.8', nombre:'Seguridad de equipos', corto:'Seguridad de Equipos' },
+    { codigo:'A.7.9', nombre:'Seguridad de activos fuera de las instalaciones', corto:'Seg. Activos Fuera Sede' },
+    { codigo:'A.7.10', nombre:'Medios de almacenamiento', corto:'Medios Almacenamiento' },
+    { codigo:'A.7.11', nombre:'Seguridad de suministros de apoyo (Energía/Telecomunicaciones)', corto:'Seg. Suministros' },
+    { codigo:'A.7.12', nombre:'Seguridad del cableado', corto:'Seguridad Cableado' },
+    { codigo:'A.7.13', nombre:'Disposición de medios', corto:'Disposición de Medios' },
+    { codigo:'A.7.14', nombre:'Mantenimiento de equipos', corto:'Mantenimiento Equipos' },
+
+    // A.8 Controles Tecnológicos (34)
+    { codigo:'A.8.1', nombre:'Dispositivos de usuario final', corto:'Dispositivos End-User' },
+    { codigo:'A.8.2', nombre:'Derechos de acceso privilegiado', corto:'Acceso Privilegiado' },
+    { codigo:'A.8.3', nombre:'Restricción de acceso a la información', corto:'Restricción Acceso Info' },
+    { codigo:'A.8.4', nombre:'Acceso al código fuente', corto:'Acceso Código Fuente' },
+    { codigo:'A.8.5', nombre:'Autenticación segura', corto:'Autenticación Segura' },
+    { codigo:'A.8.6', nombre:'Gestión de capacidad', corto:'Gestión Capacidad' },
+    { codigo:'A.8.7', nombre:'Protección contra malware', corto:'Protección Antimalware' },
+    { codigo:'A.8.8', nombre:'Gestión de vulnerabilidades', corto:'Gestión Vulnerabilidades' },
+    { codigo:'A.8.9', nombre:'Gestión de configuración', corto:'Gestión Configuración' },
+    { codigo:'A.8.10', nombre:'Borrado de información', corto:'Borrado de Info' },
+    { codigo:'A.8.11', nombre:'Enmascaramiento de datos', corto:'Enmascaramiento de Datos' },
+    { codigo:'A.8.12', nombre:'Prevención de fuga de datos', corto:'DLP - Prevención Fuga' },
+    { codigo:'A.8.13', nombre:'Copia de seguridad (Backup)', corto:'Copias de Seguridad' },
+    { codigo:'A.8.14', nombre:'Redundancia de instalaciones de procesamiento de información', corto:'Redundancia TI' },
+    { codigo:'A.8.15', nombre:'Registro de actividad (Logging)', corto:'Registro de Actividad (Logs)' },
+    { codigo:'A.8.16', nombre:'Monitorización de actividad', corto:'Monitoreo de Actividad' },
+    { codigo:'A.8.17', nombre:'Sincronización de reloj', corto:'Sincronización de Reloj' },
+    { codigo:'A.8.18', nombre:'Uso de programas de utilidad privilegiados', corto:'Uso Utilidades Privilegiadas' },
+    { codigo:'A.8.19', nombre:'Instalación de software en sistemas operativos', corto:'Instalación de Software' },
+    { codigo:'A.8.20', nombre:'Seguridad de la red', corto:'Seguridad de Red' },
+    { codigo:'A.8.21', nombre:'Seguridad de servicios de red', corto:'Seguridad Servicios de Red' },
+    { codigo:'A.8.22', nombre:'Segregación de redes', corto:'Segregación de Redes' },
+    { codigo:'A.8.23', nombre:'Filtro web', corto:'Filtro Web' },
+    { codigo:'A.8.24', nombre:'Uso de criptografía', corto:'Uso de Criptografía' },
+    { codigo:'A.8.25', nombre:'Ciclo de vida de desarrollo seguro (SDLC)', corto:'SDLC Seguro' },
+    { codigo:'A.8.26', nombre:'Requisitos de seguridad de las aplicaciones', corto:'Req. Seguridad Aplicaciones' },
+    { codigo:'A.8.27', nombre:'Arquitectura y principios de ingeniería seguros', corto:'Arquitectura Segura' },
+    { codigo:'A.8.28', nombre:'Codificación segura', corto:'Codificación Segura' },
+    { codigo:'A.8.29', nombre:'Pruebas de seguridad en el desarrollo y aceptación', corto:'Pruebas de Seguridad' },
+    { codigo:'A.8.30', nombre:'Desarrollo subcontratado', corto:'Desarrollo Subcontratado' },
+    { codigo:'A.8.31', nombre:'Separación de entornos de desarrollo, prueba y producción', corto:'Separación Entornos' },
+    { codigo:'A.8.32', nombre:'Gestión de cambios en el desarrollo', corto:'Gestión Cambios Desarrollo' },
+    { codigo:'A.8.33', nombre:'Datos de prueba', corto:'Datos de Prueba' },
+    { codigo:'A.8.34', nombre:'Protección de la información de los sistemas de auditoría', corto:'Protección Info Auditoría' }
+];
+
+  /* Responsables y Roles del SGSI */
+  const responsablesSGSI = [
+    ADMINISTRADOR_ROLE, 
+    GERENTE_TI_ROLE, 
+    'Responsable de Seguridad',
+    'Auditor Interno SGSI',
+    'Encargado de Continuidad',
+    'Gestor de Cumplimiento SGSI'
+  ];
+  
+  // ROLES DE ACCESO (NUEVO: Clave de 4 caracteres)
+  const roleKeys = {
+    'Administrador del SGSI': '1001',
+    'Gerente de TI': '2002',
+    'Responsable de Seguridad': '3003',
+    'Auditor Interno SGSI': '4004',
+    'Encargado de Continuidad': '5005',
+    'Gestor de Cumplimiento SGSI': '6006'
+  };
+  
+  // Roles con privilegios (ven Dashboard y todas las Alertas)
+  const ELEVATED_ROLES = [ADMINISTRADOR_ROLE, GERENTE_TI_ROLE];
+
+  // Roles que pueden ser asignados a controles (Todos excepto el Administrador)
+  const responsablesAsignables = responsablesSGSI.filter(r => r !== ADMINISTRADOR_ROLE);
+
+  // Roles que pueden ver el Reporte Histórico
+  const HISTORIC_REPORT_ROLES = [ADMINISTRADOR_ROLE, GERENTE_TI_ROLE, 'Auditor Interno SGSI'];
+
+
+  /* =========================
+     4.2 Utilidades: Log de Auditoría, storage, escapes, formateo de fecha
+     ========================= */
+  
+  /* NUEVO: Registra una acción en el Log de Auditoría inmutable */
+  function logAuditAction(action, data, result) {
+    const log = JSON.parse(localStorage.getItem('auditLog') || '[]');
+    const now = new Date();
+    
+    // Determinar la fecha/hora de carga o '-'
+    let loadDateTime = '-';
+    if (data.fecha && data.archivoNombre && action === 'Subió') {
+        // Usar la fecha de evidencia y la hora de la acción para el "momento de carga"
+        loadDateTime = `${data.fecha} ${now.toLocaleTimeString('es-CL')}`; 
+    }
+
+    log.push({
+        timestamp: now.getTime(), // Para ordenamiento
+        date: now.toLocaleDateString('es-CL'),
+        time: now.toLocaleTimeString('es-CL'),
+        loadDateTime: loadDateTime,
+        document: data.archivoNombre || '-',
+        control: data.codigo || '-',
+        responsable: data.responsable || currentUserRole,
+        executorRole: data.executorRole || currentUserRole, // <- Se añade el rol del ejecutor
+        action: action,
+        result: result
+    });
+    localStorage.setItem('auditLog', JSON.stringify(log));
+  }
+
+  /* Modificado para incluir logging */
+  function eliminarEvidencia(id){
+    let arr = JSON.parse(localStorage.getItem('evidencias') || '[]');
+    const idNum = parseInt(id);
+    
+    const deletedEntry = arr.find(x => x.id === idNum); 
+    arr = arr.filter(x => x.id !== idNum); 
+    localStorage.setItem('evidencias', JSON.stringify(arr));
+
+    if (deletedEntry) {
+        logAuditAction('Eliminó', deletedEntry, 'exitoso');
+    } else {
+        logAuditAction('Eliminó', { id: idNum, responsable: currentUserRole }, 'fallido'); 
+    }
+    // Después de eliminar, recarga la página de monitoreo para que se actualice la tabla y el selector.
+    cargarPagina('monitoreo'); 
+  }
+
+
+  /* NUEVO: Lógica de guardado de edición (placeholder) */
+function guardarEdicionEvidencia(id, nuevaFecha, nuevoArchivoB64, nuevoArchivoNombre) {
+    let arr = JSON.parse(localStorage.getItem('evidencias') || '[]');
+    let index = arr.findIndex(x => x.id === parseInt(id));
+    
+    if (index !== -1) {
+        // Lógica de actualización:
+        arr[index].fecha = nuevaFecha || arr[index].fecha;
+        if (nuevoArchivoB64) {
+            arr[index].archivoB64 = nuevoArchivoB64;
+            arr[index].archivoNombre = nuevoArchivoNombre;
+        }
+        // Recalcular estado y plazo si fuera necesario (lógica omitida para el ejemplo, pero es buena práctica)
+        
+        localStorage.setItem('evidencias', JSON.stringify(arr));
+        logAuditAction('Editó', arr[index], 'exitoso'); 
+        cargarPagina('monitoreo'); 
+        alert('Evidencia editada y guardada.');
+    }
+}
+
+/* NUEVO: Iniciar edición de evidencia (mostrar modal/formulario) */
+function iniciarEdicionEvidencia(id) {
+    const evs = JSON.parse(localStorage.getItem('evidencias') || '[]');
+    const evidencia = evs.find(x => x.id === parseInt(id));
+    
+    if (!evidencia) {
+        alert('Error: Evidencia no encontrada.');
+        return;
+    }
+
+    // --- IMPLEMENTACIÓN DE EDICIÓN SIMPLE CON PROMPT ---
+    const nuevaFecha = prompt(`Editando evidencia ID: ${id}\nArchivo: ${evidencia.archivoNombre}\nFecha actual: ${evidencia.fecha}\n\nIngrese la nueva fecha (YYYY-MM-DD) o déjela vacía para no cambiarla:`, evidencia.fecha);
+
+    if (nuevaFecha === null) {
+        return; // Cancelado
+    }
+    // Lógica de Renderizado del botón de Acción
+      const actionHtml = e.archivoB64 ? 
+          `
+          <button class="btn btn-sm btn-info" onclick="abrirEvidencia('${escapeAttr(e.archivoB64)}', '${escapeAttr(e.archivoNombre)}')" title="Ver Evidencia">
+              <i class="fa-solid fa-eye"></i>
+          </button>
+          ${canDeleteOrEdit(e.responsable) ? `
+          <button class="btn btn-sm btn-warning ms-1" onclick="iniciarEdicionEvidencia(${e.id})" title="Editar Evidencia">
+              <i class="fa-solid fa-pen-to-square"></i>
+          </button>
+          <button class="btn btn-sm btn-danger ms-1" onclick="if(confirm('¿Seguro que desea eliminar la evidencia ${escapeAttr(e.archivoNombre)}?')) eliminarEvidencia(${e.id})" title="Eliminar Evidencia">
+              <i class="fa-solid fa-trash-can"></i>
+          </button>
+          ` : ''}
+          `
+          : `
+          <button class="btn btn-sm btn-info disabled" disabled title="No hay archivo">
+              <i class="fa-solid fa-eye"></i>
+          </button>
+          ${canDeleteOrEdit(e.responsable) ? `
+          <button class="btn btn-sm btn-warning ms-1" onclick="iniciarEdicionEvidencia(${e.id})" title="Editar Asignación">
+              <i class="fa-solid fa-pen-to-square"></i>
+          </button>
+          <button class="btn btn-sm btn-danger ms-1" onclick="if(confirm('¿Seguro que desea eliminar la asignación del control ${e.codigo}?')) eliminarEvidencia(${e.id})" title="Eliminar Asignación">
+              <i class="fa-solid fa-trash-can"></i>
+          </button>
+          ` : ''}
+          `;
+
+// ... [Resto de la función updateEvidenciasTable]
+
+    if (nuevaFecha && !isNaN(new Date(nuevaFecha))) {
+        // En una implementación real, aquí se mostraría un formulario con campos para fecha y archivo.
+        // Para este ejemplo, solo actualizaremos la fecha con el prompt.
+        guardarEdicionEvidencia(id, nuevaFecha, null, null); 
+    } else if (nuevaFecha === evidencia.fecha) {
+         alert('No se detectaron cambios.');
+    } else {
+        alert('Fecha ingresada no válida. No se realizaron cambios.');
+    }
+}
+  function fileToBase64(file){
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.onerror = rej;
+      r.readAsDataURL(file);
+    });
+  }
+
+  function escapeHtml(str){
+    if (str === null || str === undefined) return '';
+    return String(str).replace(/[&<>"'`=\/]/g, function(s){ return ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','/':'&#x2F;', '`':'&#x60;','=':'&#x3D;' })[s]; });
+  }
+  function escapeAttr(s){ return escapeHtml(s); }
+
+  /* Formatea "YYYY-MM-DD" o cualquier fecha válida a dd/mm/yy (10/10/25) */
+  function formatDateShort(isoDate){
+    if (!isoDate) return '-';
+    const d = new Date(isoDate);
+    if (isNaN(d)) return '-';
+    const dd = String(d.getDate()).padStart(2,'0');
+    const mm = String(d.getMonth()+1).padStart(2,'0');
+    const yy = String(d.getFullYear()).slice(-2);
+    return `${dd}/${mm}/${yy}`;
+  }
+
+
+  /* =========================
+     4.3 Navegación y Home
+     ========================= */
+  document.querySelectorAll('nav a').forEach(a=>{
+    a.addEventListener('click', function(ev){
+      ev.preventDefault();
+      cargarPagina(this.dataset.page);
+    });
+  });
+
+  function updateNavState() {
+    document.querySelectorAll('nav a').forEach(a => {
+        const page = a.dataset.page;
+        
+        if (!currentUserRole && page !== 'home') {
+            a.classList.add('disabled-link');
+            return;
+        }
+
+        if (page === 'dashboard' && !ELEVATED_ROLES.includes(currentUserRole)) { 
+             a.classList.add('disabled-link');
+             return;
+        }
+        
+        if (page === 'reportehistorico' && !HISTORIC_REPORT_ROLES.includes(currentUserRole)) { 
+             a.classList.add('disabled-link');
+             return;
+        }
+        
+        a.classList.remove('disabled-link');
+    });
+    updateRoleDisplay(); 
+  }
+
+  function updateRoleDisplay() {
+    const el = document.getElementById('currentRoleDisplay');
+    if (!el) return;
+
+    if (currentUserRole) {
+        el.textContent = `Rol Actual: ${currentUserRole}`;
+        el.style.display = 'block';
+    } else {
+        el.textContent = '';
+        el.style.display = 'none';
+    }
+  }
+
+
+  function cargarPagina(page){
+    const cont = document.getElementById('contenido');
+    if (!cont) return;
+
+    if (page === 'home') {
+        currentUserRole = null;
+        updateNavState();
+        return renderHome(cont);
+    }
+    
+    if (!currentUserRole) {
+        alert('Por favor, seleccione su rol y clave de acceso en el "Home" para acceder al sistema.');
+        return renderHome(cont); 
+    }
+
+    if (page === 'dashboard') {
+        if (!ELEVATED_ROLES.includes(currentUserRole)) {
+            // El usuario ya es redirigido a Home en el check de !currentUserRole
+            return renderHome(cont); 
+        }
+        return renderDashboard(cont);
+    }
+
+    if (page === 'reportehistorico') {
+        if (!HISTORIC_REPORT_ROLES.includes(currentUserRole)) {
+            alert(`Acceso denegado: El Reporte Histórico de Avance solo está disponible para el ${ADMINISTRADOR_ROLE}, el ${GERENTE_TI_ROLE} y el Auditor Interno SGSI.`);
+            return renderHome(cont); 
+        }
+        return renderReporteHistorico(cont);
+    }
+
+    if (page === 'monitoreo') return renderMonitoreo(cont);
+    if (page === 'alertas') return renderAlertas(cont);
+  }
+
+  function renderHome(root) {
+    const rolesOpts = responsablesSGSI;
+    const optionsHtml = rolesOpts.map(r => `<option value="${r}" ${r===currentUserRole ? 'selected' : ''}>${r}</option>`).join('');
+
+    root.innerHTML = `
+        <section class="card" style="max-width: 500px; margin: 50px auto; text-align: center;">
+            <h2>Bienvenido al Sistema SGSI</h2>
+            <p>Por favor, seleccione su rol e ingrese la clave de acceso:</p>
+            <div class="mb-3">
+                <label for="roleSelector" class="form-label d-block text-start">**Rol de Usuario**</label>
+                <select id="roleSelector" class="form-select">${optionsHtml}</select>
+            </div>
+            <div class="mb-4">
+                <label for="accessKey" class="form-label d-block text-start">**Clave de Acceso (4 dígitos)**</label>
+                <input type="password" id="accessKey" class="form-control" maxlength="4" placeholder="Ingrese su clave de 4 caracteres">
+            </div>
+            <button id="ingresarBtn" class="btn btn-primary btn-lg"><i class="fa-solid fa-right-to-bracket"></i> Ingresar al Sistema</button>
+            <div id="roleHint" class="mt-3 text-muted"></div>
+            <div class="mt-4" style="text-align:left;font-size:0.85rem">
+                <strong>Claves de Demostración:</strong>
+                <ul style="list-style-type:none;padding-left:0;">
+                    ${Object.keys(roleKeys).map(role => `<li>**${role}**: \`${roleKeys[role]}\`</li>`).join('')}
+                </ul>
+            </div>
+        </section>
+    `;
+
+    const selector = document.getElementById('roleSelector');
+    const ingresarBtn = document.getElementById('ingresarBtn');
+    const accessKeyInput = document.getElementById('accessKey'); // NUEVO
+    const roleHint = document.getElementById('roleHint');
+    
+    if (selector.options.length > 0) {
+        roleHint.innerHTML = `Rol: **${selector.value}**`;
+    }
+
+    selector.addEventListener('change', function() {
+        roleHint.innerHTML = `Rol: **${this.value}**`;
+        accessKeyInput.value = ''; // Limpia la clave al cambiar el rol
+    });
+
+    ingresarBtn.addEventListener('click', function() {
+        const selectedRole = selector.value;
+        const enteredKey = accessKeyInput.value;
+        
+        // LÓGICA DE VERIFICACIÓN DE CLAVE
+        if (roleKeys[selectedRole] && roleKeys[selectedRole] === enteredKey) {
+            currentUserRole = selectedRole;
+            alert(`Acceso concedido. Ha ingresado como: ${currentUserRole}`);
+            // Redirige al dashboard si es un rol elevado, sino a monitoreo.
+            const defaultPage = ELEVATED_ROLES.includes(currentUserRole) ? 'dashboard' : 'monitoreo';
+            cargarPagina(defaultPage); 
+            updateNavState(); 
+        } else {
+            alert('Clave de acceso incorrecta para el rol seleccionado. Intente de nuevo.');
+            accessKeyInput.value = ''; // Limpiar el campo de la clave
+        }
+    });
+    
+    if(currentUserRole) updateNavState();
+  }
+
+  function mostrarControlTexto(ctrl){
+    if (!ctrl) return '';
+    return ctrl.nombre === ctrl.corto ? `${ctrl.codigo} – ${ctrl.nombre}` : `${ctrl.codigo} – ${ctrl.nombre} (${ctrl.corto})`;
+  }
+
+  /* =========================
+     4.4 MONITOREO Y EVIDENCIAS
+     ========================= */
+  
+function renderMonitoreo(root){
+  const opciones = controlesISO.map(c=>`<option value="${c.codigo}|${c.nombre}|${c.corto}">${mostrarControlTexto(c)}</option>`).join('');
+  const responsablesControlOpts = responsablesAsignables.map(r=>`<option>${r}</option>`).join(''); 
+  
+  const isAdministrator = currentUserRole === ADMINISTRADOR_ROLE;
+  
+  // Formulario 1: Asignar Control (Rol Administrador)
+  const formAsignar = isAdministrator ? `
+    <section class="card" style="background:rgba(13,139,242,0.1);border-left:6px solid var(--gen-blue);font-size:0.9rem;">
+      <h3 style="background:var(--gen-blue-dark);color:white;padding:8px 12px;border-radius:8px;font-size:1rem;">Asignar Control (Admin)</h3>
+      
+      <form id="formAsignar">
+        <div class="mb-3">
+          <label><strong>Control ISO 27001</strong></label>
+          <select id="controlAsignar" class="form-select">${opciones}</select>
+        </div>
+        <div class="d-flex gap-3 flex-wrap align-items-end">
+          <div style="min-width:220px">
+            <label><strong>Responsable SGSI</strong></label>
+            <select id="responsableAsignar" class="form-select">${responsablesControlOpts}</select>
+          </div>
+          <div>
+            <label><strong>Plazo</strong></label>
+            <input id="plazoAsignar" type="date" class="form-control">
+          </div>
+          <div>
+            <button class="btn btn-primary" type="submit"><i class="fa-solid fa-save"></i> Guardar Asignación</button>
+          </div>
+        </div>
+      </form>
+    
+    </section>
+  ` : `
+    <section class="card" style="background:rgba(13,139,242,0.1);border-left:6px solid var(--gen-blue);font-size:0.9rem;">
+        <h3 style="background:var(--gen-blue-dark);color:white;padding:8px 12px;border-radius:8px;font-size:1rem;">Asignar Control</h3>
+        <p class="mb-0 text-center text-muted"><i class="fa-solid fa-user-lock"></i> Funcionalidad exclusiva del **Administrador del SGSI**.</p>
+    </section>
+  `;
+
+  // --- Lógica para el Formulario 2: Subir Evidencia ---
+  let formEvidencia;
+  const canUploadEvidence = !isAdministrator; // Todos excepto el Administrador
+
+  if (!canUploadEvidence) {
+      // El Administrador está bloqueado
+      formEvidencia = `
+          <section class="card" style="background:#fff8e1;border-left:6px solid var(--accent-yellow);font-size:0.9rem;">
+            <h3 style="background:var(--accent-yellow);color:#212529;padding:8px 12px;border-radius:8px;font-size:1rem;">Subir Evidencia (Controles Asignados)</h3>
+            <p class="mb-0 text-center text-muted"><i class="fa-solid fa-user-lock"></i> El **Administrador del SGSI** no puede cargar evidencia directamente.</p>
+          </section>
+      `;
+  } else {
+      // Gerente de TI y cualquier otro responsable operativo: solo cargan para sí mismos.
+      
+      const responsibleSelectHtml = `
+          <input type="hidden" id="responsableCarga" value="${escapeAttr(currentUserRole)}">
+          <p class="form-control" style="background:#f8f9fa; font-weight: 600;">${escapeHtml(currentUserRole)}</p>`;
+          
+      formEvidencia = `
+          <section class="card" style="background:#fff8e1;border-left:6px solid var(--accent-yellow);font-size:0.9rem;">
+            <h3 style="background:var(--accent-yellow);color:#212529;padding:8px 12px;border-radius:8px;font-size:1rem;">Subir Evidencia (Controles Asignados)</h3>
+            <form id="formEvidencia">
+              <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                  <label><strong>Responsable Asignado</strong></label>
+                  ${responsibleSelectHtml}
+                </div>
+                <div class="col-md-6">
+                  <label><strong>Control Asignado Pendiente</strong></label>
+                  <select id="controlEvidencia" class="form-select"><option>Cargando controles...</option></select>
+                </div>
+              </div>
+              <div class="d-flex gap-3 flex-wrap align-items-end">
+                <div>
+                  <label><strong>Subir Evidencia</strong></label><br>
+                  <label class="btn btn-success" for="archivoEvi"><i class="fa-solid fa-upload"></i> Seleccionar Archivo</label>
+                  <input id="archivoEvi" type="file" accept="application/pdf,image/*,text/html" style="display:none">
+                </div>
+                <div>
+                  <label><strong>Fecha de Carga</strong></label>
+                  <input id="fechaEvi" type="date" class="form-control" value="${new Date().toISOString().slice(0,10)}">
+                </div>
+                <div>
+                  <button class="btn btn-primary" type="submit" id="guardarEvidenciaBtn"><i class="fa-solid fa-save"></i> Guardar Evidencia</button>
+                </div>
+              </div>
+            </form>
+          </section>
+      `;
+  }
+
+  // Contenedor principal
+  root.innerHTML = `
+    <section class="card">
+      <h2>Monitoreo y Evidencias</h2>
+      ${formAsignar}
+      ${formEvidencia}
+      <hr>
+      <h5>Evidencias Registradas</h5>
+      <div style="overflow:auto">
+        <table class="table table-hover table-sm table-striped">
+          <thead><tr><th class="td-control">Control</th><th>Archivo</th><th>Fecha de Carga</th><th>Plazo</th><th>Responsable</th><th>Estado</th><th>Acción</th></tr></thead>
+          <tbody id="listaEvidencias"></tbody>
+        </table>
+      </div>
+    </section>
+  `;
+
+  // MODIFICACIÓN CLAVE AQUÍ: Filtrar solo controles asignados que *NO* tienen evidencia cargada.
+  function updateControlEvidenciaOptions(responsableSeleccionado){
+      const evs = JSON.parse(localStorage.getItem('evidencias') || '[]');
+      
+      const latestAssignments = {};
+      // 1. Encontrar la última entrada (asignación o carga de evidencia) para cada control y responsable
+      evs.filter(e => e.responsable === responsableSeleccionado && e.plazo).forEach(e => {
+        // Solo considerar la última entrada VIGENTE para el control
+        if (!latestAssignments[e.codigo] || e.id > latestAssignments[e.codigo].id) {
+            latestAssignments[e.codigo] = e;
+        }
+      });
+      
+      // 2. Filtrar solo aquellos que *NO* tienen una fecha de evidencia (falta subir)
+      const pendingControls = Object.values(latestAssignments).filter(e => !e.fecha); 
+
+      const sel = document.getElementById('controlEvidencia');
+      
+      if (!sel) return; 
+
+      sel.innerHTML = pendingControls.length 
+          ? pendingControls.map(e => `<option value="${e.codigo}">${e.codigo} – ${e.nombre}</option>`).join('') 
+          : '<option>Todos los controles asignados han sido completados o no hay asignaciones pendientes.</option>';
+  }
+
+
+  // --- Configuración de Eventos ---
+
+  // 1. Inicialización de Controles Asignados (Para roles que suben evidencia)
+  if (canUploadEvidence) {
+      // Si no es el Admin, inicializa las opciones de control para el rol actual
+      updateControlEvidenciaOptions(currentUserRole);
+  }
+
+
+  // 2. Guardar Asignación (Admin)
+  if (isAdministrator) {
+    document.getElementById('formAsignar').addEventListener('submit', function(ev){
+        ev.preventDefault();
+        const sel = document.getElementById('controlAsignar').value.split('|');
+        const codigo = sel[0], nombre = sel[1], corto = sel[2];
+        const responsable = document.getElementById('responsableAsignar').value;
+        const plazo = document.getElementById('plazoAsignar').value;
+        if(!plazo){ alert('Debe asignar un plazo.'); logAuditAction('Asignó', { codigo, responsable }, 'fallido'); return; }
+        
+        let evidencias = JSON.parse(localStorage.getItem('evidencias') || '[]');
+        
+        // Se añade una nueva entrada de ASIGNACIÓN
+        const newAssignment = { 
+            id: Date.now(),
+            codigo, nombre, corto, responsable, plazo, 
+            fecha:'', archivoNombre:'', base64:'' 
+        };
+        evidencias.push(newAssignment);
+        
+        localStorage.setItem('evidencias', JSON.stringify(evidencias));
+        alert('Asignación registrada correctamente.');
+        logAuditAction('Asignó', newAssignment, 'exitoso');
+        
+        renderEvidencias();
+        if (canUploadEvidence) updateControlEvidenciaOptions(currentUserRole); // Para que otros roles vean la nueva asignación
+    });
+  }
+
+  // 3. Guardar Evidencia (Para el resto de roles)
+  if (canUploadEvidence) {
+      document.getElementById('formEvidencia').addEventListener('submit', async function(ev){
+        ev.preventDefault();
+        const codigo = document.getElementById('controlEvidencia').value;
+        const responsableAsignado = document.getElementById('responsableCarga').value; 
+
+        if(!codigo || codigo.includes('han sido completados')){ alert('Debe seleccionar un control asignado válido que falte por completar.'); logAuditAction('Subió', { codigo, responsable: responsableAsignado }, 'fallido'); return; }
+        const archivo = document.getElementById('archivoEvi').files[0];
+        if(!archivo){ alert('Debe seleccionar un archivo.'); logAuditAction('Subió', { codigo, responsable: responsableAsignado }, 'fallido'); return; }
+        const fecha = document.getElementById('fechaEvi').value;
+        
+        let success = true; // Para logging
+        try {
+            const b64 = await fileToBase64(archivo);
+
+            let evidencias = JSON.parse(localStorage.getItem('evidencias') || '[]');
+            
+            // 1. Buscar la última asignación VIGENTE para este control y responsable (el rol actual)
+            const asignaciones = evidencias.filter(e => e.codigo === codigo && e.responsable === responsableAsignado && e.plazo);
+            if(asignaciones.length === 0){
+                alert('Error: No se encontró una asignación válida para este control y responsable.');
+                success = false;
+                return;
+            }
+            
+            // Ordenar por ID (fecha de asignación/última acción) y tomar la más reciente
+            asignaciones.sort((a,b) => b.id - a.id);
+            const latestAssignment = asignaciones[0];
+
+            // 2. Actualizar el objeto de la última asignación con la evidencia
+            if(latestAssignment){
+                // Crear una NUEVA ENTRADA DE EVIDENCIA con el mismo plazo de la última asignación, para que se mantenga el registro de la asignación original.
+                // Esto es crucial para el log de auditoría y la inmutabilidad de la asignación.
+                
+                // NOTA: Para simplicidad y siguiendo la estructura de datos anterior (que actualiza la misma entrada), mantendremos la actualización, pero 
+                // en un sistema real sería mejor crear una nueva entrada de 'Evidencia Subida' que referencie la 'Asignación'.
+                
+                // Opción 1 (Manteniendo la estructura actual de datos): Modificar la última entrada de asignación SIN EVIDENCIA.
+                // Esto hace que la entrada de asignación se "convierta" en la entrada de evidencia.
+                
+                if (latestAssignment.fecha) {
+                    // Esto no debería pasar con el filtro, pero por seguridad, si ya tiene fecha, creamos una nueva entrada con el mismo plazo
+                    const newEvidence = { 
+                        id: Date.now(),
+                        codigo: latestAssignment.codigo, 
+                        nombre: latestAssignment.nombre, 
+                        corto: latestAssignment.corto, 
+                        responsable: latestAssignment.responsable, 
+                        plazo: latestAssignment.plazo, // Mantiene el plazo original
+                        fecha: fecha, // La nueva fecha de carga
+                        archivoNombre: archivo.name, 
+                        base64: b64
+                    };
+                    evidencias.push(newEvidence);
+                    logAuditAction('Subió', newEvidence, 'exitoso');
+                } else {
+                    // Actualiza la última asignación SIN EVIDENCIA con los datos de la evidencia
+                    latestAssignment.archivoNombre = archivo.name;
+                    latestAssignment.base64 = b64;
+                    latestAssignment.fecha = fecha; // La fecha de carga
+                    logAuditAction('Subió', latestAssignment, 'exitoso');
+                }
+
+            }
+            
+            localStorage.setItem('evidencias', JSON.stringify(evidencias));
+            alert('Evidencia guardada correctamente.');
+            
+        } catch(e) {
+            alert('Error al procesar el archivo o guardar la evidencia.');
+            success = false;
+        } finally {
+            if(!success) logAuditAction('Subió', { codigo, responsable: responsableAsignado, archivoNombre: archivo ? archivo.name : '-' }, 'fallido');
+        }
+
+        renderEvidencias();
+        // **IMPORTANTE:** Actualizar el selector para que el control recién completado desaparezca.
+        updateControlEvidenciaOptions(currentUserRole); 
+      });
+  }
+
+  renderEvidencias();
+}
+function renderEvidencias(){
+    const tbody = document.getElementById('listaEvidencias');
+    if (!tbody) return;
+    
+    const evs = JSON.parse(localStorage.getItem('evidencias') || '[]');
+
+    const isElevated = ELEVATED_ROLES.includes(currentUserRole);
+    let filteredEvs = evs;
+
+    // LÓGICA DE FILTRADO POR ROL para la tabla de Evidencias
+    if (!isElevated) {
+        // Si no es Administrador ni Gerente de TI, filtra solo por su rol.
+        filteredEvs = evs.filter(e => e.responsable === currentUserRole);
+    }
+
+    const latestEntries = {};
+    filteredEvs.forEach(e => {
+        // Toma la entrada con el ID más alto (más reciente) para cada código de control
+        if (!latestEntries[e.codigo] || e.id > latestEntries[e.codigo].id) {
+            latestEntries[e.codigo] = e;
+        }
+    });
+    const entriesToShow = Object.values(latestEntries).reverse();
+
+    tbody.innerHTML = entriesToShow.map(e=>{
+      let estado = 'Sin Evidencia', icon = '';
+      if (e && e.fecha && e.plazo) {
+        try {
+          // Lógica para determinar si está Completada o Atrasada (por fecha de evidencia)
+          const fd = new Date(e.fecha), pd = new Date(e.plazo);
+          if (fd.getTime() <= pd.getTime()) { estado = 'Completada'; icon = "<i class='fa-solid fa-circle-check'></i> "; }
+          else { estado = 'Atrasada'; icon = "<i class='fa-solid fa-triangle-exclamation'></i> "; }
+        } catch(err) { estado = 'Completada'; icon = "<i class='fa-solid fa-circle-check'></i> "; }
+      } else if (e && e.plazo) {
+        // Lógica para determinar si está En Curso o Atrasada (sin evidencia, solo plazo)
+        const hoy = new Date().toISOString().slice(0,10);
+        const hoyD = new Date(hoy), plazoD = new Date(e.plazo);
+        if (plazoD.getTime() >= hoyD.getTime()) {
+            estado = 'En Curso'; icon = "<i class='fa-solid fa-hourglass-half'></i> ";
+        } else {
+            estado = 'Atrasada'; icon = "<i class='fa-solid fa-triangle-exclamation'></i> ";
+        }
+      } else {
+        // Ni fecha ni plazo (o solo asignación sin plazo)
+        estado = 'Sin Evidencia'; icon = "<i class='fa-solid fa-minus'></i> ";
+      }
+
+      const ctrl = controlesISO.find(c=>c.codigo===e.codigo) || { codigo: e.codigo, nombre: e.nombre || '', corto: e.corto || '' };
+      const label = ctrl ? (ctrl.nombre === ctrl.corto ? `${ctrl.codigo} – ${ctrl.nombre}` : `${ctrl.codigo} – ${ctrl.nombre} (${ctrl.corto})`) : `${e.codigo}`;
+
+      return `<tr>
+        <td class="td-control">${escapeHtml(label)}</td>
+        <td><a href="#" onclick="abrirEvidencia('${e.base64}','${escapeAttr(e.archivoNombre)}');return false;">${escapeHtml(e.archivoNombre || '-')}</a></td>
+        <td>${escapeHtml(formatDateShort(e.fecha))}</td>
+        <td>${escapeHtml(formatDateShort(e.plazo))}</td>
+        <td>${escapeHtml(e.responsable || '-')}</td>
+        <td><span class="estado ${estado.replace(/ /g,'_')}">${icon}${estado.replace(/_/g,' ')}</span></td>
+        <td><button class="btn btn-sm btn-outline-danger" onclick="eliminarEvidencia(${e.id})"><i class="fa-solid fa-trash"></i></button></td>
+      </tr>`;
+    }).join('');
+  }
+
+
+  /* =========================
+     4.5 ALERTAS PROACTIVAS (Restricción por rol)
+     ========================= */
+  function renderAlertas(root){
+    const evidencias = JSON.parse(localStorage.getItem('evidencias') || '[]');
+    const estadosOpt = ['Todos','Completada','En Curso','Atrasada','Sin Evidencia'];
+    // Solo roles asignables (operativos) en el filtro
+    const respOpt = ['Todos', ...responsablesAsignables]; 
+    const isElevated = ELEVATED_ROLES.includes(currentUserRole);
+
+    let filtersHtml = `
+      <div class="d-flex gap-3 mb-3 justify-content-center flex-wrap">
+        <div><label>Filtrar por Estado</label><select id="fE" class="form-select">${estadosOpt.map(s=>`<option>${s}</option>`).join('')}</select></div>
+        ${isElevated ? `
+          <div><label>Filtrar por Responsable</label><select id="fR" class="form-select">${respOpt.map(r=>`<option>${r}</option>`).join('')}</select></div>
+        ` : ''}
+      </div>
+    `;
+
+    root.innerHTML = `
+      <section class="card">
+        <h2>Alertas Proactivas</h2>
+        ${filtersHtml}
+        <div style="overflow:auto">
+          <table class="table table-hover table-sm table-striped">
+            <thead><tr><th class="td-control">Control</th><th>Responsable</th><th>Fecha de Carga</th><th>Plazo</th><th>Estado</th></tr></thead>
+            <tbody id="tablaAlertas"></tbody>
+          </table>
+        </div>
+      </section>
+    `;
+
+    const hoy = new Date().toISOString().slice(0,10);
+    const hoyD = new Date(hoy).getTime();
+
+    
+function calcStateForControl(ctrl){
+  const matches = evidencias.filter(e => e.codigo === ctrl.codigo);
+  
+  let latestE = null;
+  if (matches.length > 0) {
+    matches.sort((a,b)=>{ return b.id - a.id; });
+    latestE = matches[0];
+  }
+
+  let estado, fecha='-', responsable='-', plazo='-';
+  if (latestE) {
+    fecha = latestE.fecha || '-';
+    responsable = latestE.responsable || '-';
+    plazo = latestE.plazo || '-';
+    
+    if (latestE.fecha && latestE.plazo) {
+      const fechaD = new Date(latestE.fecha).getTime(), plazoD = new Date(latestE.plazo).getTime();
+      estado = (fechaD <= plazoD) ? 'Completada' : 'Atrasada';
+    } else if (latestE.fecha && !latestE.plazo) {
+      estado = 'Completada';
+    } else if (!latestE.fecha && latestE.plazo) {
+      const plazoD = new Date(latestE.plazo).getTime();
+      if (plazoD >= hoyD) {
+        estado = 'En Curso';
+      } else {
+        estado = 'Atrasada';
+      }
+    } else {
+      estado = 'Sin Evidencia'; 
+    }
+  } else {
+    estado = 'Sin Evidencia';
+  }
+  return { estado, fecha, responsable, plazo };
+}
+
+function renderTable(){
+      const fE = document.getElementById('fE').value;
+      const fR = isElevated ? document.getElementById('fR').value : null;
+      
+      const latestControlStates = {};
+      controlesISO.forEach(ctrl => {
+          latestControlStates[ctrl.codigo] = calcStateForControl(ctrl);
+      });
+
+      const filas = controlesISO.map(ctrl=>{
+        const st = latestControlStates[ctrl.codigo];
+        
+        // **FILTRO:** Si no es rol elevado, solo muestra sus propios controles asignados
+        if (!isElevated && st.responsable !== currentUserRole) return '';
+
+        // Mapeamos 'Sin Evidencia' si el control nunca ha sido asignado
+        const displayState = st.responsable === '-' && st.estado === 'Sin Evidencia' ? 'Sin Asignar' : st.estado;
+
+        // Filtro de Responsable (solo visible para roles elevados)
+        if (isElevated && fR !== 'Todos' && st.responsable !== fR) return '';
+
+        // Filtro de estado (común a todos)
+        if (fE !== 'Todos' && displayState !== fE) return '';
+        
+        const icon = displayState === 'Completada' ? "<i class='fa-solid fa-circle-check'></i>" :
+                     displayState === 'En Curso' ? "<i class='fa-solid fa-hourglass-half'></i>" :
+                     displayState === 'Atrasada' ? "<i class='fa-solid fa-triangle-exclamation'></i>" : "<i class='fa-solid fa-minus'></i>";
+        const label = ctrl.nombre === ctrl.corto ? `${ctrl.codigo} – ${ctrl.nombre}` : `${ctrl.codigo} – ${ctrl.nombre} (${ctrl.corto})`;
+        return `<tr>
+          <td class="td-control">${escapeHtml(label)}</td>
+          <td>${escapeHtml(st.responsable)}</td>
+          <td>${escapeHtml(formatDateShort(st.fecha))}</td>
+          <td>${escapeHtml(formatDateShort(st.plazo))}</td>
+          <td><span class="estado ${displayState.replace(/ /g,'_')}">${icon} ${displayState}</span></td>
+        </tr>`;
+      }).join('');
+      document.getElementById('tablaAlertas').innerHTML = filas;
+    }
+
+    document.getElementById('fE').addEventListener('change', renderTable);
+    if(isElevated) document.getElementById('fR').addEventListener('change', renderTable);
+    renderTable();
+  }
+
+  /* =========================
+     4.6 DASHBOARD 
+     ========================= */
+  function renderDashboard(root){
+    const evidencias = JSON.parse(localStorage.getItem('evidencias') || '[]');
+    const hoy = new Date().toISOString().slice(0,10);
+    const hoyD = new Date(hoy).getTime();
+    
+    function calcState(ctrl){
+      const matches = evidencias.filter(e => e.codigo === ctrl.codigo);
+      let latestE = null;
+      if (matches.length > 0) {
+        matches.sort((a,b)=>{ return b.id - a.id; });
+        latestE = matches[0];
+      }
+
+      let estado='Sin Evidencia', fecha='-', responsable='-', plazo='-';
+      if (latestE) {
+        fecha = latestE.fecha || '-';
+        responsable = latestE.responsable || '-';
+        plazo = latestE.plazo || '-';
+        if (latestE.fecha && latestE.plazo) {
+          const fechaD = new Date(latestE.fecha).getTime(), plazoD = new Date(latestE.plazo).getTime();
+          estado = fechaD <= plazoD ? 'Completada' : 'Atrasada';
+        } else if (latestE.fecha && !latestE.plazo) {
+          estado = 'Completada';
+        } else if (!latestE.fecha && latestE.plazo) {
+          const plazoD = new Date(latestE.plazo).getTime();
+          estado = plazoD >= hoyD ? 'En Curso' : 'Atrasada';
+        } else {
+          estado = 'Sin Evidencia';
+        }
+      } else {
+        estado = 'Sin Evidencia';
+      }
+      return { estado, fecha, responsable, plazo };
+    }
+
+    const stats = { Completada:0, En_Curso:0, Atrasada:0, Sin_Evidencia:0, Completada_a_Tiempo:0, Completada_Tarde:0 }; 
+    const byResp = {}; 
+    const respControlStats = {}; 
+    const nonAdminResponsibles = responsablesAsignables;
+
+    controlesISO.forEach(ctrl=>{
+      const st = calcState(ctrl);
+      const key = st.estado.replace(/ /g,'_');
+      
+      stats[key] = (stats[key]||0)+1;
+
+      if (st.estado === 'Completada') {
+        const matches = evidencias.filter(e => e.codigo === ctrl.codigo);
+        if (matches.length > 0) {
+            matches.sort((a,b)=>{ return b.id - a.id; });
+            const latestE = matches[0];
+            
+            if (latestE.fecha && latestE.plazo) {
+                const fechaD = new Date(latestE.fecha).getTime(), plazoD = new Date(latestE.plazo).getTime();
+                if (fechaD <= plazoD) {
+                    stats.Completada_a_Tiempo++;
+                } else {
+                    stats.Completada_Tarde++;
+                }
+            } else {
+               stats.Completada_a_Tiempo++; 
+            }
+        }
+      }
+
+      if (st.responsable && nonAdminResponsibles.includes(st.responsable)) {
+          byResp[st.responsable] = (byResp[st.responsable] || 0) + 1;
+
+          respControlStats[st.responsable] = respControlStats[st.responsable] || { total: 0, completados: 0 };
+          respControlStats[st.responsable].total++;
+          if (st.estado === 'Completada') {
+              respControlStats[st.responsable].completados++;
+          }
+      }
+    });
+
+    const totalControls = controlesISO.length;
+    const evidenciasCount = evidencias.filter(e => e.fecha).length;
+    const completadosCount = stats.Completada || 0;
+    const cumplimientoPct = ((completadosCount / totalControls) * 100).toFixed(1);
+    
+    const now = new Date();
+    const in30 = new Date(); in30.setDate(now.getDate()+30);
+    let porRevisar = 0;
+    controlesISO.forEach(ctrl=>{
+      const st = calcState(ctrl);
+      if (st.plazo && st.estado !== 'Completada') {
+        const plazoD = new Date(st.plazo);
+        if (plazoD >= now && plazoD <= in30) porRevisar++;
+      }
+    });
+
+    const numActivos = Object.keys(respControlStats).length;
+
+    let respChartsHtml = '';
+    const labelsCumplResp = Object.keys(respControlStats);
+    
+    labelsCumplResp.forEach((responsable, index) => {
+        const data = respControlStats[responsable];
+        const completados = data.completados;
+        const faltantes = data.total - completados;
+        const id = `chartRespCumplimiento${index}`;
+        
+        // Se elimina el conteo (X/Y) del título <h4>
+        respChartsHtml += `
+            <div class="col-12 col-lg-3 col-md-6">
+                <div class="dash-card individual">
+                    <h4>${escapeHtml(responsable)}</h4> 
+                    <canvas id="${id}"></canvas>
+                </div>
+            </div>
+        `;
+    });
+
+
+    root.innerHTML = `
+      <section class="card dashboard-panel">
+        <h2>Dashboard Ejecutivo</h2>
+        <div class="row g-3 mb-3">
+          <div class="col-12 col-lg-4"><div class="dash-card"><h4>% Cumplimiento (Completados)</h4><canvas id="chartCumplimiento"></canvas></div></div>
+          <div class="col-12 col-lg-4"><div class="dash-card"><h4>Controles Atrasados Vencidos</h4><canvas id="chartAtrasadas"></canvas></div></div>
+          <div class="col-12 col-lg-4"><div class="dash-card"><h4>% Controles En Curso</h4><canvas id="chartEnCurso"></canvas></div></div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-12 col-lg-4"><div class="dash-card"><h4>% Sin Evidencia</h4><canvas id="chartSinEvidencia"></canvas></div></div>
+          <div class="col-12 col-lg-4"><div class="dash-card"><h4>Plazos Próximos (30 días)</h4><canvas id="chartPlazosProximos"></canvas></div></div>
+          <div class="col-12 col-lg-4"><div class="dash-card" style="visibility:hidden"></div></div>
+        </div>
+        
+        <div class="row g-3 mb-3" style="display:none">
+          <div class="col-12 col-lg-4"><div class="dash-card" style="visibility:hidden"></div></div>
+          <div class="col-12 col-lg-4"><div class="dash-card" style="visibility:hidden"></div></div>
+          <div class="col-12 col-lg-4"><div class="dash-card" style="visibility:hidden"></div></div>
+        </div>
+        
+        <hr>
+
+        <h3 style="margin-top: 20px; color: var(--gen-blue-dark); font-size: 1.25rem;">Cumplimiento por Responsable Activo (Cumplidos / Asignados)</h3>
+        <div class="row g-3 mb-3" id="individualRespCharts">
+            ${respChartsHtml}
+        </div>
+
+
+        <div class="indicators-table">
+          <table class="table table-sm">
+            <thead><tr><th>Indicador</th><th>Fórmula</th><th>Resultado</th></tr></thead>
+            <tbody id="indicatorsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    `;
+    
+    // =================================================================
+    // CONFIGURACIÓN DATALABELS REUTILIZABLE
+    // =================================================================
+    const datalabelsConfigBar = {
+        color: '#000', 
+        font: { weight: 'bold', size: 12 },
+        anchor: 'end',
+        align: 'top',
+        formatter: (value, context) => {
+            // Formatear el promedio de evidencias con 2 decimales, sino, raw value
+            if (context.chart.canvas.id === 'chartAvgEvidencias') {
+                return parseFloat(value).toFixed(2);
+            }
+            return value; 
+        }
+    };
+    
+    const datalabelsConfigDoughnut = {
+        color: '#fff', 
+        font: { weight: 'bold', size: 12 },
+        formatter: (value, context) => {
+            const data = context.chart.data.datasets[0].data;
+            const total = data.reduce((a, b) => a + b, 0);
+            if (total === 0) return '0%';
+            // Se asume que el primer elemento es la categoría principal (Cumplida, En Curso, Atrasada)
+            if(context.dataIndex === 0) {
+                return ((value / total) * 100).toFixed(1) + '%';
+            }
+            // Ocultar las etiquetas de los elementos secundarios para no saturar, o mostrarlas como valor
+            return ''; 
+        }
+    };
+
+    // Registrar el plugin (aunque el CDN a veces lo hace automáticamente, es buena práctica)
+    if(typeof ChartDataLabels !== 'undefined') {
+        Chart.register(ChartDataLabels);
+    }
+    // =================================================================
+    // LÓGICA DE INICIALIZACIÓN DE CHART.JS (Con Destrucción de Instancias Previas y Datalabels)
+    // =================================================================
+
+    // 1. Gráfico de Cumplimiento General (Doughnut - Porcentaje)
+    const ctxCumplimiento = document.getElementById('chartCumplimiento');
+    if (ctxCumplimiento) {
+        if (window.chartCumplimientoInstance) window.chartCumplimientoInstance.destroy();
+        window.chartCumplimientoInstance = new Chart(ctxCumplimiento.getContext('2d'), {
+            type: 'doughnut',
+            data: {
+                labels: ['Completada', 'Pendiente'],
+                datasets: [{
+                    data: [completadosCount, totalControls - completadosCount],
+                    backgroundColor: [
+                        getComputedStyle(document.documentElement).getPropertyValue('--accent-green').trim() || '#198754', 
+                        getComputedStyle(document.documentElement).getPropertyValue('--gen-blue').trim() || '#0b63b3'
+                    ],
+                    borderWidth: 0
+                }]
+            },
+            options: { 
+                responsive: true, 
+                maintainAspectRatio: false, 
+                plugins: {
+                    title: { display: true, text: `Avance: ${cumplimientoPct}%` },
+                    legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } },
+                    datalabels: datalabelsConfigDoughnut 
+                }
+            }
+        });
+    }
+
+    // 2. Gráfico de Atrasadas (Doughnut - Porcentaje)
+    const ctxAtrasadas = document.getElementById('chartAtrasadas');
+    if (ctxAtrasadas) {
+        if (window.chartAtrasadasInstance) window.chartAtrasadasInstance.destroy();
+        const atrasadas = stats.Atrasada || 0;
+        window.chartAtrasadasInstance = new Chart(ctxAtrasadas.getContext('2d'), {
+            type: 'doughnut',
+            data: {
+                labels: ['Atrasadas', 'No Atrasadas'],
+                datasets: [{
+                    data: [atrasadas, totalControls - atrasadas],
+                    backgroundColor: [
+                        getComputedStyle(document.documentElement).getPropertyValue('--accent-red').trim() || '#dc3545',
+                        getComputedStyle(document.documentElement).getPropertyValue('--gen-blue-dark').trim() || '#063a66'
+                    ],
+                    borderWidth: 0
+                }]
+            },
+            options: { 
+                responsive: true, 
+                maintainAspectRatio: false, 
+                plugins: {
+                    title: { display: true, text: `Atraso: ${((atrasadas/totalControls)*100).toFixed(1)}%` },
+                    legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } },
+                    datalabels: datalabelsConfigDoughnut 
+                }
+            }
+        });
+    }
+
+    // 3. Gráfico En Curso (Doughnut - Porcentaje)
+    const ctxEnCurso = document.getElementById('chartEnCurso');
+    if (ctxEnCurso) {
+        if (window.chartEnCursoInstance) window.chartEnCursoInstance.destroy();
+        const enCurso = stats.En_Curso || 0;
+        const noCompletados = totalControls - completadosCount;
+        
+        window.chartEnCursoInstance = new Chart(ctxEnCurso.getContext('2d'), {
+            type: 'doughnut',
+            data: {
+                labels: ['En Curso', 'Resto no Completados'],
+                datasets: [{
+                    // Usar En Curso vs. el resto de Controles No Completados (Atrasadas + Sin Evidencia)
+                    data: [enCurso, (noCompletados - enCurso) < 0 ? 0 : (noCompletados - enCurso)], 
+                    backgroundColor: [
+                        getComputedStyle(document.documentElement).getPropertyValue('--accent-yellow').trim() || '#ffc107',
+                        getComputedStyle(document.documentElement).getPropertyValue('--gen-blue-dark').trim() || '#063a66'
+                    ],
+                    borderWidth: 0
+                }]
+            },
+            options: { 
+                responsive: true, 
+                maintainAspectRatio: false, 
+                plugins: {
+                    title: { display: true, text: `En Curso: ${((enCurso/totalControls)*100).toFixed(1)}%` },
+                    legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } },
+                    datalabels: datalabelsConfigDoughnut 
+                }
+            }
+        });
+    }
+    
+    // 4. Gráfico Sin Evidencia (Pie - Porcentaje)
+    const ctxSinEvidencia = document.getElementById('chartSinEvidencia');
+    if (ctxSinEvidencia) {
+        if (window.chartSinEvidenciaInstance) window.chartSinEvidenciaInstance.destroy();
+        const sinEvidencia = stats.Sin_Evidencia || 0;
+        window.chartSinEvidenciaInstance = new Chart(ctxSinEvidencia.getContext('2d'), {
+            type: 'pie',
+            data: {
+                labels: ['Con Evidencia', 'Sin Evidencia'],
+                datasets: [{
+                    data: [totalControls - sinEvidencia, sinEvidencia],
+                    // MODIFICACIÓN: Color verde para 'Con Evidencia' y azul principal para 'Sin Evidencia'
+                    backgroundColor: [
+                        getComputedStyle(document.documentElement).getPropertyValue('--accent-green').trim() || '#198754', 
+                        getComputedStyle(document.documentElement).getPropertyValue('--gen-blue').trim() || '#0b63b3' 
+                    ],
+                    borderWidth: 0
+                }]
+            },
+            options: { 
+                responsive: true, 
+                maintainAspectRatio: false, 
+                plugins: {
+                    title: { display: true, text: `Sin Evidencia: ${((sinEvidencia/totalControls)*100).toFixed(1)}%` },
+                    legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } },
+                    datalabels: datalabelsConfigDoughnut 
+                }
+            }
+        });
+    }
+
+    // 5. Gráfico Plazos Próximos (Doughnut - Porcentaje)
+    const ctxPlazosProximos = document.getElementById('chartPlazosProximos');
+    if (ctxPlazosProximos) {
+        if (window.chartPlazosProximosInstance) window.chartPlazosProximosInstance.destroy();
+        window.chartPlazosProximosInstance = new Chart(ctxPlazosProximos.getContext('2d'), {
+            type: 'doughnut',
+            data: {
+                labels: ['En Plazo (30d)', 'Otros'],
+                datasets: [{
+                    data: [porRevisar, totalControls - porRevisar],
+                    backgroundColor: [
+                        getComputedStyle(document.documentElement).getPropertyValue('--accent-yellow').trim() || '#ffc107', 
+                        getComputedStyle(document.documentElement).getPropertyValue('--gen-blue-dark').trim() || '#063a66'
+                    ],
+                    borderWidth: 0
+                }]
+            },
+            options: { 
+                responsive: true, 
+                maintainAspectRatio: false, 
+                plugins: {
+                    title: { display: true, text: `Próximos: ${porRevisar}` },
+                    legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } },
+                    datalabels: datalabelsConfigDoughnut 
+                }
+            }
+        });
+    }
+
+
+    // --- Gráficos de Cumplimiento por Responsable (Dynamic - Doughnut/Porcentaje) ---
+    const valuesCumplResp = [];
+    labelsCumplResp.forEach((responsable, index) => {
+        const data = respControlStats[responsable];
+        const completados = data.completados;
+        const faltantes = data.total - completados;
+        const id = `chartRespCumplimiento${index}`;
+        valuesCumplResp.push((completados / data.total) * 100);
+
+        const ctx = document.getElementById(id);
+        if (ctx) { 
+            if(window[`_chartResp${index}`]) window[`_chartResp${index}`].destroy();
+            
+            window[`_chartResp${index}`] = new Chart(ctx.getContext('2d'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Cumplidos', 'Faltantes'],
+                    datasets: [{
+                        data: [completados, faltantes],
+                        backgroundColor: [
+                            getComputedStyle(document.documentElement).getPropertyValue('--accent-green').trim() || '#198754',
+                            getComputedStyle(document.documentElement).getPropertyValue('--accent-red').trim() || '#dc3545'
+                        ],
+                        borderWidth: 0
+                    }]
+                },
+                options: { 
+                    responsive: true, 
+                    maintainAspectRatio: false, 
+                    plugins: {
+                        title: { display: true, text: `Cumplimiento: ${((completados / data.total) * 100).toFixed(1)}%` },
+                        legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } },
+                        datalabels: datalabelsConfigDoughnut 
+                    }
+                }
+            });
+        }
+    });
+
+    // Actualización de la Tabla de Indicadores 
+    const indicadores = [];
+    const avgCumplimientoResp = valuesCumplResp.reduce((a,b)=>a+b, 0) / (valuesCumplResp.length || 1);
+    
+    indicadores.push({ name: '% Cumplimiento (Completados)', formula: '(Controles Completados / Total de Controles) × 100', value: `${cumplimientoPct}%` });
+    indicadores.push({ name: '% Atrasadas', formula: '(Controles Atrasados / Total de Controles) × 100', value: `${(((stats.Atrasada||0)/totalControls)*100).toFixed(1)}%` });
+    indicadores.push({ 
+        name: '% Controles Completados a Tiempo', 
+        formula: '(Controles Completados a Tiempo / Total de Controles (48)) × 100', 
+        value: `${(( (stats.Completada_a_Tiempo||0) / totalControls) * 100).toFixed(1)}%` 
+    });
+    indicadores.push({ name: 'Plazos Próximos (30 días)', formula: 'Controles no completados con plazo dentro de los próximos 30 días', value: `${porRevisar}` });
+    indicadores.push({ name: 'Promedio % Cumplimiento por Responsable', formula: 'Promedio de cumplimiento de los responsables activos', value: `<span style="font-weight:700;color:var(--accent-green);">${avgCumplimientoResp.toFixed(1)}%</span>` });
+    
+
+    const tbody = document.getElementById('indicatorsBody');
+    if(tbody) {
+        tbody.innerHTML = indicadores.map(ind=>`<tr><td>${escapeHtml(ind.name)}</td><td>${escapeHtml(ind.formula)}</td><td>${ind.value}</td></tr>`).join('');
+    }
+  }
+
+
+  /* =========================
+     4.7 REPORTE HISTÓRICO DE AVANCE (NUEVO MÓDULO)
+     ========================= */
+  function renderReporteHistorico(root){
+    const log = JSON.parse(localStorage.getItem('auditLog') || '[]').reverse(); // Más reciente primero
+
+    const rows = log.map(entry => {
+        const resultadoClass = entry.result === 'exitoso' ? 'bg-success' : 'bg-danger';
+        const icon = entry.result === 'exitoso' ? '<i class="fa-solid fa-check-circle"></i>' : '<i class="fa-solid fa-times-circle"></i>';
+        
+        // Obtener el rol del ejecutor (usa el nuevo campo o el campo responsable para compatibilidad)
+        const executor = entry.executorRole || entry.responsable || '-';
+        
+        return `<tr>
+            <td>${escapeHtml(entry.date)}</td>
+            <td>${escapeHtml(entry.time)}</td>
+            <td>${escapeHtml(entry.loadDateTime || '-')}</td>
+            <td class="td-control">${escapeHtml(entry.document)}</td>
+            <td>${escapeHtml(entry.control)}</td>
+            <td>${escapeHtml(entry.responsable)}</td>
+            <td>${escapeHtml(executor)}</td> 
+            <td><span class="badge bg-primary">${escapeHtml(entry.action)}</span></td>
+            <td><span class="badge ${resultadoClass}">${icon} ${escapeHtml(entry.result)}</span></td>
+        </tr>`;
+    }).join('');
+
+    root.innerHTML = `
+        <section class="card">
+            <h2><i class="fa-solid fa-clock-rotate-left"></i> Reporte Histórico de Avance</h2>
+            <p class="text-muted">Log de Auditoría inmutable de todas las acciones del sistema para simplificar la verificación del cumplimiento.</p>
+            <div style="overflow-x:auto">
+                <table class="table table-sm table-striped table-reporte-historico"> 
+                    <thead>
+                        <tr>
+                            <th>Fecha de Ingreso</th>
+                            <th>Hora de Ingreso</th>
+                            <th>Fecha/Hora Carga</th>
+                            <th class="td-control">Documento Cargado</th>
+                            <th>Control Involucrado</th>
+                            <th>Responsable Asignado</th>
+                            <th>Ejecutada por</th>
+                            <th>Acción</th>
+                            <th>Resultado</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        </section>
+    `;
+  }
+
+  /* Abrir evidencia en nueva ventana */
+  function abrirEvidencia(b64,name){
+    if (!b64) { alert('No hay archivo de evidencia cargado.'); return; }
+    const w = window.open('','_blank');
+    if (!w) { alert('Pop-up bloqueado. Permite ventanas emergentes para ver la evidencia.'); return; }
+    w.document.write(`<title>${escapeHtml(name)}</title><iframe src="${b64}" style="width:100%;height:100vh;border:none"></iframe>`);
+    w.document.close();
+  }
+
+  /* Inicio: abrir Home para selección de rol */
+  window.addEventListener('load', ()=> cargarPagina('home'));
+
+  /* Exponer funciones que se usan desde HTML inline */
+  window.abrirEvidencia = abrirEvidencia;
+  window.eliminarEvidencia = eliminarEvidencia;
+  
+  // Exponer instancias de gráficos para su correcta gestión de ciclo de vida (destrucción)
+  window.chartCumplimientoInstance = null;
+  window.chartAtrasadasInstance = null;
+  window.chartEnCursoInstance = null;
+  window.chartSinEvidenciaInstance = null;
+  window.chartAtrasadosVencidosInstance = null;
+  window.chartPlazosProximosInstance = null;
+  // Los gráficos dinámicos se exponen en el bucle como window[`_chartResp${index}`]
+
+  </script>
+  </body>
+</html>
